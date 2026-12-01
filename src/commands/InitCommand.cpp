@@ -16,7 +16,8 @@ InitCommand::InitCommand(const CmdOptions & options):AbstractCommand(InitCommand
 {
 }
 
-fs::path installArtefact(const CmdOptions & options, const std::string & source, const fs::path & outputDirectory)
+// returns the folder extracted from the artefact : folderName when given and found, otherwise the first folder (symlinks ignored)
+fs::path installArtefact(const CmdOptions & options, const std::string & source, const fs::path & outputDirectory, const std::string & folderName = "")
 {
     auto fileRetriever = std::make_shared<HttpFileRetriever>(options);
     fs::detail::utf8_codecvt_facet utf8;
@@ -30,8 +31,11 @@ fs::path installArtefact(const CmdOptions & options, const std::string & source,
         throw std::runtime_error("Error uncompressing artefact " + source);
     }
     fs::remove(compressedDependency);
+    if (!folderName.empty() && fs::is_directory(outputDirectory / folderName)) {
+        return outputDirectory / folderName;
+    }
     for (fs::directory_entry& x : fs::directory_iterator(outputDirectory)) {
-        if (fs::is_directory(x.path())) {
+        if (fs::is_directory(x.path()) && !fs::is_symlink(x.path())) {
             return x.path();
         }
     }
@@ -154,36 +158,40 @@ int InitCommand::execute()
     fs::path remakenRulesPath = remakenRootPath / "rules";
     fs::path remakenProfilesPath = remakenRootPath / Constants::REMAKEN_PROFILES_FOLDER;
     fs::path qmakeRootPath = remakenRulesPath / "qmake";
-
+    // rules to install : qmake (default) or cmake -> rules/<type> symlink to the builddefs-<type> folder
+    const std::string & rulesType = m_options.getRulesType();
+    const std::string rulesRepo = "builddefs-" + rulesType;
+    fs::path rulesRootPath = remakenRulesPath / rulesType;
 
     if (!fs::exists(remakenProfilesPath)) {
         fs::create_directories(remakenProfilesPath);
     }
 
     if (m_options.force()) {
-        fs::remove(qmakeRootPath);
+        fs::remove(rulesRootPath);
     }
 
-    auto linkStatus = boost::filesystem::symlink_status(qmakeRootPath);
-    if (linkStatus.type() != fs::file_not_found || fs::exists(qmakeRootPath)) {
-        BOOST_LOG_TRIVIAL(info)<<"qmake rules already installed ! skipping...";
+    auto linkStatus = boost::filesystem::symlink_status(rulesRootPath);
+    if (linkStatus.type() != fs::file_not_found || fs::exists(rulesRootPath)) {
+        BOOST_LOG_TRIVIAL(info)<<rulesType<<" rules already installed ! skipping...";
     }
     else {
         if (!fs::exists(remakenRulesPath)) {
             fs::create_directories(remakenRulesPath);
         }
-        std::string source="https://github.com/b-com-software-basis/builddefs-qmake/releases/download/";
-        std::string release = m_options.getQmakeRulesTag();
+        std::string source="https://github.com/b-com-software-basis/" + rulesRepo + "/releases/download/";
+        std::string release = m_options.getRulesTag();
         if (release == "latest") {
-            release = "builddefs-qmake-latest";
+            // latest rules reflect the develop branch status
+            release = (rulesType == "qmake") ? "builddefs-qmake-latest" : "develop";
         }
         source += release;
-        source += "/builddefs-qmake-package.zip";
-        BOOST_LOG_TRIVIAL(info)<<"Installing qmake rules version ["<<release<<"]";
-        fs::path artefactFolder = installArtefact(m_options,source,remakenRulesPath);
+        source += "/" + rulesRepo + "-package.zip";
+        BOOST_LOG_TRIVIAL(info)<<"Installing "<<rulesType<<" rules version ["<<release<<"]";
+        fs::path artefactFolder = installArtefact(m_options,source,remakenRulesPath,rulesRepo);
 
         if (fs::exists(artefactFolder)) {
-            fs::create_symlink(artefactFolder.filename(),qmakeRootPath);
+            fs::create_symlink(artefactFolder.filename(),rulesRootPath);
         }
     }
 

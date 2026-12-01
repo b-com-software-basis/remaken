@@ -228,8 +228,17 @@ public:
         return m_subcommand;
     }
 
-    const std::string & getQmakeRulesTag() const {
-        return m_qmakeRulesTag;
+    // build rules to install with init : qmake (default) or cmake
+    const std::string & getRulesType() const {
+        return m_rulesType;
+    }
+
+    // rules tag : --tag value, or the default tag of the rules type
+    std::string getRulesTag() const {
+        if (!m_rulesTag.empty()) {
+            return m_rulesTag;
+        }
+        return (m_rulesType == "cmake") ? Constants::CMAKE_RULES_DEFAULT_TAG : Constants::QMAKE_RULES_DEFAULT_TAG;
     }
 
     const std::string & getVcpkgTag() const {
@@ -320,7 +329,8 @@ private:
     std::vector<std::string> m_applicationArguments;
     std::string m_buildConfig;
     std::string m_subcommand;
-    std::string m_qmakeRulesTag;
+    std::string m_rulesType = "qmake";
+    std::string m_rulesTag = "";
     std::string m_vcpkgTag = "";
     std::string m_artifactPackagerTag = "";
     std::string m_conanProfile = "default";

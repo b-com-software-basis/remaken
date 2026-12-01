@@ -67,6 +67,7 @@ static const map<std::string,std::vector<std::string>> validationMap ={{"action"
                                                                        {"--operating-system",{"mac","win","unix","android","ios","linux"}},
                                                                        {"--cpp-std",{"11","14","17","20"}},
                                                                        {"--generator",{"qmake","cmake","pkgconfig","make","json","bazel"}},
+                                                                       {"--rules",{"qmake","cmake"}},
                                                                        #ifdef BOOST_OS_LINUX_AVAILABLE
                                                                        {"--restrict",{"brew","conan","system","vcpkg"}}
                                                                        #endif
@@ -228,9 +229,9 @@ CmdOptions::CmdOptions()
     displayProfileCommand->add_option("profile_name", m_profileName, "profile name to create (default profile name is \"default\")"); // ,true);
 
     // INIT COMMAND
-    CLI::App * initCommand = m_cliApp.add_subcommand("init", "initialize remaken root folder and retrieve qmake rules");
-    m_qmakeRulesTag = Constants::QMAKE_RULES_DEFAULT_TAG;
-    initCommand->add_option("--tag", m_qmakeRulesTag, "the qmake rules tag version to install - either provide a tag or the keyword 'latest' to install latest qmake rules"); // ,true);
+    CLI::App * initCommand = m_cliApp.add_subcommand("init", "initialize remaken root folder and retrieve qmake/cmake rules");
+    initCommand->add_option("--rules", m_rulesType, "build rules to install in [" + getOptionString("--rules") + "] (default: qmake)");
+    initCommand->add_option("--tag", m_rulesTag, std::string("the rules tag version to install (default: ") + Constants::QMAKE_RULES_DEFAULT_TAG + " for qmake, " + Constants::CMAKE_RULES_DEFAULT_TAG + " for cmake) - either provide a tag or the keyword 'latest' to install latest rules"); // ,true);
     initCommand->add_flag("--installwizards,-w", m_installWizards, "installs qtcreator wizards for remaken/Xpcf projects");
     CLI::App * initVcpkgCommand = initCommand->add_subcommand("vcpkg", "setup vcpkg repository");
     initVcpkgCommand->add_option("--tag", m_vcpkgTag, "the vcpkg tag version to install");
@@ -457,6 +458,11 @@ CmdOptions::OptionResult CmdOptions::parseArguments(int argc, char** argv)
             }
         }
         if (sub->get_name() == "init") {
+            auto && validRules = validationMap.at("--rules");
+            if (std::find(validRules.begin(), validRules.end(), m_rulesType) == validRules.end()) {
+                cout << "Error : init --rules must be one among [ " << getOptionString("--rules") << " ]. " << m_rulesType << " is an invalid value !" << endl;
+                return OptionResult::RESULT_ERROR;
+            }
             if (sub->get_subcommands().size() > 0) {
                 m_subcommand = sub->get_subcommands().at(0)->get_name();
                 if (!m_subcommand.empty()) {

@@ -103,6 +103,8 @@ You can also retrieve the latest qmake rules (latest rules reflects the current 
 All qmake rules are retrieved from [builddefs-qmake](https://github.com/b-com-software-basis/builddefs-qmake/releases/tag/builddefs-qmake-latest).   
 The ```remaken init``` command also supports the ```--force``` (alias ```-f```) to force reinstalling qmake rules and/or ```--override```  (alias ```-e```) to override existing files.   
 
+To install the CMake rules instead, use ```remaken init --rules cmake``` : it initializes ```.remaken/rules/cmake``` with the [builddefs-cmake](https://github.com/b-com-software-basis/builddefs-cmake/releases) release associated with the current remaken version. ```--tag``` and ```--force``` work the same way (```--tag latest``` installs the ```develop``` release). qmake and cmake rules can be installed side by side.   
+
 **Note:** ```remaken init``` need to be called with elevation rights (admin/sudo mode) 
 
 ### Install vcpkg
