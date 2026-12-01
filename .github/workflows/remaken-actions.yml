@@ -5,21 +5,46 @@ on:
     branches:
       - master
       - develop
-      - '/releases/**'
+      - 'releases/**'
       - 'feat/**'
     tags:
-      - '[0-9]+\.[0-9]+\.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+'
       
-env: 
-  tag_version: ${{ github.ref_name == 'develop' && '1.12.1' || github.ref_name }} 
-  
+permissions:
+  contents: write
+
 jobs:
+  # Release version : VERSION of remaken.pro on develop, the git ref name otherwise (tag, master, feat/...)
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag_version: ${{ steps.version.outputs.tag_version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        run: |
+          pro_version=$(sed -n 's/^VERSION *= *//p' remaken.pro | tr -d '[:space:]')
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "$pro_version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME differs from VERSION=$pro_version in remaken.pro"
+            exit 1
+          fi
+          if [ "$GITHUB_REF_NAME" = "develop" ]; then
+            tag_version="$pro_version"
+          else
+            tag_version="$GITHUB_REF_NAME"
+          fi
+          echo "tag_version=$tag_version" >> "$GITHUB_OUTPUT"
+          echo "Release version : $tag_version"
+
   windows-ci:
+    needs: version
     runs-on: windows-2022
+    env:
+      tag_version: ${{ needs.version.outputs.tag_version }}
     steps:
       # Remaken git checkout
       - name: Remaken git checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           submodules: 'recursive'
 
@@ -34,11 +59,8 @@ jobs:
 
       # nsis plugin download
       - name: Download nsis envar plugin
-        uses: suisei-cn/actions-download-file@v1.3.0
-        id: downloadfile  # Remember to give an ID if you need the output filename
-        with:
-          url: "https://nsis.sourceforge.io/mediawiki/images/7/7f/EnVar_plugin.zip"
-          target: ./
+        shell: bash
+        run: curl -fsSL -o EnVar_plugin.zip https://nsis.sourceforge.io/mediawiki/images/7/7f/EnVar_plugin.zip
       # nsis plugin install
       - name: unzip nsis envar plugin
         run: 7z x EnVar_plugin.zip -y -o"C:\Program Files (x86)\NSIS"
@@ -73,11 +95,8 @@ jobs:
       
       # Install Jom
       - name: Install Jom
-        uses: suisei-cn/actions-download-file@v1.3.0
-        id: downloadJom
-        with:
-          url: "http://download.qt.io/official_releases/jom/jom.zip"
-          target: ./
+        shell: bash
+        run: curl -fsSL -o jom.zip https://download.qt.io/official_releases/jom/jom.zip
       - name : unzip jom
         run: 7z x jom.zip -y -o"${{ github.workspace }}\tools\Qt\Tools\qtcreator\bin\jom"
       
@@ -92,31 +111,24 @@ jobs:
           mv scripts\win\build-remaken\shared\release\Setup_Remaken.exe .\Setup_Remaken.exe
           mv scripts\win\build-remaken\shared\release\remaken.exe .\remaken.exe
         
-      # Delete previous latest version 
-      - name: delete previous latest version
-        uses: dev-drprasad/delete-tag-and-release@v1.0
-        with:
-          tag_name: ${{ env.tag_version }}/win
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          delete_release: true
-          
-      # Tag current version
-      - uses: "marvinpinto/action-automatic-releases@latest"
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          automatic_release_tag: ${{ env.tag_version }}/win
-          prerelease: true
-          title: ${{ env.tag_version }}/win
-          files: |
-            Setup_Remaken.exe
-            remaken.exe
+      # Delete previous release and its tag, then release current version
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release delete "$tag_version/win" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create "$tag_version/win" Setup_Remaken.exe remaken.exe --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "$tag_version/win" --notes "remaken $tag_version/win (${GITHUB_SHA::7})"
 
   linux-ci:
+    needs: version
     runs-on: ubuntu-22.04
+    env:
+      tag_version: ${{ needs.version.outputs.tag_version }}
     steps:
       # Remaken git checkout
       - name: Remaken git checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           submodules: 'recursive'
 
@@ -148,20 +160,10 @@ jobs:
       - name: move setup
         run: mv scripts/unixes/build-remaken/shared/release/remaken ./remaken-ubuntu22.04
         
-      # Delete previous latest version 
-      - name: delete previous latest version
-        uses: dev-drprasad/delete-tag-and-release@v1.0
-        with:
-          tag_name: ${{ env.tag_version }}/unixes
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          delete_release: true
-          
-      # Tag current version
-      - uses: "marvinpinto/action-automatic-releases@latest"
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          automatic_release_tag: ${{ env.tag_version }}/unixes
-          prerelease: true
-          title: ${{ env.tag_version }}/unixes
-          files: |
-            remaken-ubuntu22.04
+      # Delete previous release and its tag, then release current version
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete "$tag_version/unixes" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create "$tag_version/unixes" remaken-ubuntu22.04 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "$tag_version/unixes" --notes "remaken $tag_version/unixes (${GITHUB_SHA::7})"
